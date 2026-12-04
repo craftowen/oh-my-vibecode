@@ -68,6 +68,10 @@ measure D1 scanned rows for repeated queries, estimate monthly work and verify
 an account-wide US$5 usage alert to the project owner. Local setup does not
 configure billing. The core query row budgets run in `bun run check`.
 
+For Korea-facing apps where KT (`AS4766`) routes Free-zone custom domains and
+`*.workers.dev` to `LAX`, see [Korea / KT `ICN` ingress](./docs/recipes/cloudflare-icn-ingress.md)
+for the `*.pages.dev` + Service Binding + APAC D1 setup.
+
 Email verification and password reset are wired end to end. Locally (`bun dev`,
 tests) Miniflare simulates the `EMAIL` send_email binding: nothing leaves your
 machine, and the console prints each message's headers plus the paths of the
@@ -105,7 +109,7 @@ This is a **starter**, not a SaaS-in-a-box. Billing, admin consoles and multi-te
 
 ```
 package.json              # bun workspaces root: apps/*, packages/*; scripts forward to the packages
-docs/recipes/             # email, OAuth, CRUD, Workers AI, R2, cron, new apps
+docs/recipes/             # email, OAuth, CRUD, costs, ICN ingress, Workers AI, R2, cron, new apps
 apps/web/                 # @repo/web — the React Router Worker
   server.ts               # Worker entry: request handler + RouterContextProvider(env, ctx)
   wrangler.jsonc          # D1 (migrations_dir ../../packages/db/drizzle) + send_email binding
@@ -194,6 +198,10 @@ bun run deploy
 반복 쿼리의 실제 스캔 행 수와 월 실행량을 검증하고, 해당 배포 계정에서 프로젝트 소유자에게
 사용량 $5 알림을 설정한 뒤 저장 결과를 확인합니다. 로컬 setup은 결제나 알림을 설정하지
 않습니다. 기본 쿼리의 읽기량 회귀 검증은 `bun run check`에 포함됩니다.
+
+한국 사용자(특히 KT `AS4766`) 대상 서비스에서 커스텀 도메인·`*.workers.dev`의 미국 `LAX`
+우회를 피해 서울(`ICN`) 직결이 필요하면 [한국/KT `ICN` 진입 최적화](./docs/recipes/cloudflare-icn-ingress.md)의
+`*.pages.dev` + Service Binding + APAC D1 구성을 참고하세요.
 
 이메일 인증과 비밀번호 재설정이 끝까지 배선되어 있습니다. 로컬(`bun dev`·테스트)에서는
 Miniflare가 `EMAIL` send_email 바인딩을 흉내 내어 실제로 발송하지 않고, 콘솔에 메일 헤더와

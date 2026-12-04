@@ -31,7 +31,7 @@ A bun-workspaces monorepo: deployable Workers live in `apps/`, shared code in `p
 ```
 package.json              # private root: "workspaces": ["apps/*", "packages/*"]; scripts forward to the packages
 AGENTS.md  README.md  docs/
-docs/recipes/             # guides for things left out of the core (email, OAuth, R2, AI, cron, new apps)
+docs/recipes/             # guides for things left out of the core (email, OAuth, R2, AI, cron, costs, ICN ingress, new apps)
 docs/CONVENTIONS.md       # code style: formatting, naming, import order, comments, tests, git
 .github/workflows/ci.yml  # check (migrations gate + bun run check) → deploy apps/web on main
 
@@ -138,6 +138,7 @@ Revisits render from memory, not the network — the target is Linear-fast navig
 3. **An index for every column a list filters or sorts on**, declared next to the table in `packages/db/src/schema.ts` (`(t) => [index("note_userId_createdAt_idx").on(t.userId, t.createdAt)]`), then `bun run db:generate`.
 4. **Hashed assets are immutable.** `apps/web/public/_headers` already serves `/assets/*` with `max-age=31536000, immutable`; files outside `/assets/` are not hashed, so never extend that rule to them.
 5. **No extra cache layer for per-user data.** No KV, Cache API or `caches.default` in front of a per-user loader — the client cache covers revisits, and an edge cache with a wrong key serves one user's data to another.
+6. **Korea / KT ingress POP (`*.pages.dev` → `ICN`).** On Korean KT (`AS4766`), Free-zone custom domains and `*.workers.dev` (`104.21.x`/`172.67.x`, BGP `13335:20030`) detour to US West (`LAX`, ~430–480 ms TTFB); Smart Placement, Argo, Tunnel, Pro/Business upgrades, and custom domains attached to Pages do not fix it. For Korea-facing low-latency apps, verify `/cdn-cgi/trace` (`colo=`), route latency-sensitive API/WebSocket traffic (or internal tools) through `*.pages.dev` (`172.66.x`, `ICN` direct) → Service Binding → Worker, pin D1/DO to `apac` (`--location=apac`), use Bearer JWTs for cross-domain custom-domain → `*.pages.dev` calls, and **never** hardcode `172.66.x` IPs in external DNS `A` records. Full guide: [docs/recipes/cloudflare-icn-ingress.md](./docs/recipes/cloudflare-icn-ingress.md).
 
 ## Cloudflare cost checks (required for repeated work)
 
