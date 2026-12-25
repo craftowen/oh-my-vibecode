@@ -20,6 +20,7 @@ import {
 
 import type { Route } from "./+types/root";
 import { nonceContext } from "./lib/app-context";
+import { InlineCssContext, type PageHandle } from "./lib/static-page";
 import { getTheme } from "./lib/theme";
 import {
   cachedClientLoader,
@@ -73,12 +74,27 @@ export const clientLoader = (args: Route.ClientLoaderArgs) => cachedClientLoader
  * first paint already matches the OS preference. */
 const THEME_INIT = `try{if(matchMedia("(prefers-color-scheme:dark)").matches)document.documentElement.classList.add("dark")}catch(e){}`;
 
+/** A static page has no router to prefetch its links, so the browser prerenders
+ * them on hover instead. Browsers without support just navigate. */
+const SPECULATION_RULES = JSON.stringify({
+  prerender: [{ where: { href_matches: "/*" }, eagerness: "moderate" }],
+});
+
 export function Layout({ children }: { children: React.ReactNode }) {
   // Undefined while the root loader itself is failing — the error page still
   // has to render, so every read here is optional.
   const data = useRouteLoaderData<typeof loader>("root");
   const theme = data?.theme ?? null;
   const nonce = data?.nonce;
+  const inlineCss = useContext(InlineCssContext);
+  // Production server render only, on purpose: the browser never hydrates a page
+  // served this way, a client-side navigation to it runs the normal app, and
+  // `bun dev` keeps its scripts for hot reload. Both flags are build-time
+  // constants, so the conditional hook never changes between renders.
+  const isStatic =
+    import.meta.env.SSR &&
+    import.meta.env.PROD &&
+    useMatches().some((m) => (m.handle as PageHandle | undefined)?.static);
 
   return (
     <html lang="en" className={theme ?? undefined} suppressHydrationWarning>
@@ -89,7 +105,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <Meta />
         {/* The server reads the nonce from context, the client only from this
             prop — without it the critical-CSS <link> fails hydration in dev. */}
-        <Links nonce={nonce} />
+        {isStatic ? (
+          <>
+            {links().map((link) => "href" in link && <link key={link.href} {...link} />)}
+            <style dangerouslySetInnerHTML={{ __html: inlineCss }} />
+          </>
+        ) : (
+          <Links nonce={nonce} />
+        )}
         {theme === null && (
           <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_INIT }} />
         )}
@@ -103,8 +126,18 @@ export function Layout({ children }: { children: React.ReactNode }) {
         </a>
         <GlobalPending />
         <ToastProvider>{children}</ToastProvider>
-        <ScrollRestoration nonce={nonce} />
-        <Scripts nonce={nonce} />
+        {isStatic ? (
+          <script
+            type="speculationrules"
+            nonce={nonce}
+            dangerouslySetInnerHTML={{ __html: SPECULATION_RULES }}
+          />
+        ) : (
+          <>
+            <ScrollRestoration nonce={nonce} />
+            <Scripts nonce={nonce} />
+          </>
+        )}
       </body>
     </html>
   );

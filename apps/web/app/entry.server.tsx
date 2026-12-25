@@ -3,6 +3,8 @@ import { ServerRouter } from "react-router";
 import { isbot } from "isbot";
 import { renderToReadableStream } from "react-dom/server";
 import { nonceContext } from "./lib/app-context";
+import { InlineCssContext } from "./lib/static-page";
+import appCss from "./app.css?inline";
 
 export const streamTimeout = 5_000;
 
@@ -15,7 +17,7 @@ export default async function handleRequest(
 ) {
   // https://httpwg.org/specs/rfc9110.html#HEAD
   if (request.method.toUpperCase() === "HEAD") {
-    responseHeaders.set("Content-Type", "text/html");
+    responseHeaders.set("Content-Type", "text/html; charset=utf-8");
     return new Response(null, {
       status: responseStatusCode,
       headers: responseHeaders,
@@ -23,11 +25,13 @@ export default async function handleRequest(
   }
 
   let shellRendered = false;
-  let userAgent = request.headers.get("user-agent");
+  const userAgent = request.headers.get("user-agent");
   const nonce = loadContext.get(nonceContext);
 
   const body = await renderToReadableStream(
-    <ServerRouter context={routerContext} url={request.url} nonce={nonce} />,
+    <InlineCssContext value={appCss}>
+      <ServerRouter context={routerContext} url={request.url} nonce={nonce} />
+    </InlineCssContext>,
     {
       nonce,
       signal: AbortSignal.timeout(streamTimeout + 1000),
@@ -50,7 +54,7 @@ export default async function handleRequest(
     await body.allReady;
   }
 
-  responseHeaders.set("Content-Type", "text/html");
+  responseHeaders.set("Content-Type", "text/html; charset=utf-8");
   return new Response(body, {
     headers: responseHeaders,
     status: responseStatusCode,

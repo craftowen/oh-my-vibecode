@@ -12,6 +12,7 @@ import { GithubMark } from "../components/github-mark";
 import { Badge } from "../components/ui/badge";
 import { buttonStyles } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
+import type { PageHandle } from "../lib/static-page";
 import type { Route } from "./+types/home";
 
 export const meta: Route.MetaFunction = () => [
@@ -22,6 +23,9 @@ export const meta: Route.MetaFunction = () => [
       "Auth, D1, streaming SSR and a green test harness on day one. Built to be cloned and extended by AI agents.",
   },
 ];
+
+/** Text and links only, so visitors download no JavaScript here. */
+export const handle: PageHandle = { static: true };
 
 const REPO = "https://github.com/craftowen/oh-my-vibecode";
 
@@ -137,7 +141,12 @@ export default function Home() {
               </a>
             </div>
             <div className="mt-8 flex justify-center">
-              <p className="flex max-w-full items-center gap-2 overflow-x-auto rounded-lg border bg-card px-3 py-2 font-mono text-xs whitespace-nowrap shadow-xs sm:px-4 sm:text-sm">
+              {/* Focusable on purpose: it scrolls sideways on narrow screens, and
+                  keyboard users can only scroll what they can focus. */}
+              <p
+                tabIndex={0}
+                className="flex max-w-full items-center gap-2 overflow-x-auto rounded-lg border bg-card px-3 py-2 font-mono text-xs whitespace-nowrap shadow-xs sm:px-4 sm:text-sm"
+              >
                 <span className="select-none text-muted-foreground">$</span>
                 bun create craftowen/oh-my-vibecode my-app
               </p>
