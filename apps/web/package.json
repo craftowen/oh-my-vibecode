@@ -17,7 +17,7 @@
   },
   "dependencies": {
     "@repo/db": "workspace:*",
-    "better-auth": "^1.7.1",
+    "better-auth": "^1.7.31",
     "drizzle-orm": "^0.45.2",
     "isbot": "^5.2.1",
     "lucide-react": "^0.475.0",
