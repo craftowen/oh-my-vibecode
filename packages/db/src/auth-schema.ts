@@ -1,7 +1,7 @@
 /*
  * The lookup indexes match better-auth 1.7 (session.userId, account.userId,
- * verification.identifier). The additional session.expiresAt index serves the
- * dashboard count and scheduled cleanup, protected by D1 cost regression tests.
+ * verification.identifier). The additional session.expiresAt index serves
+ * scheduled cleanup, protected by D1 cost regression tests.
  * Do not blindly regenerate this file: the 1.7 CLI (npm
  * `auth`) also switches columns to snake_case and timestamps to milliseconds,
  * which would misread every existing row.

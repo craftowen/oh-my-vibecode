@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { env, SELF } from "cloudflare:test";
 import { signUp } from "./helpers";
 
-it("shows only the user's live devices and excludes expired sessions from dashboard totals", async () => {
+it("shows only the user's live devices and counts only those on the dashboard", async () => {
   const cookies = [
     await signUp("devices-owner@example.com"),
     await signUp("devices-other@example.com"),
@@ -26,5 +26,5 @@ it("shows only the user's live devices and excludes expired sessions from dashbo
 
   const dashboard = await SELF.fetch("http://localhost/dashboard", { headers: { Cookie: cookies[0] } });
   const stats = [...(await dashboard.text()).matchAll(/data-stat="\w+"[^>]*>(\d+)</g)];
-  expect(stats.map((match) => Number(match[1]))).toEqual([2, 2]);
+  expect(stats.map((match) => Number(match[1]))).toEqual([2, 1]);
 });

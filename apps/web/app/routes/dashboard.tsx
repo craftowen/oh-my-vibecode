@@ -1,7 +1,7 @@
 import { Suspense, use } from "react";
 import { Link, useLoaderData } from "react-router";
 import { drizzle } from "drizzle-orm/d1";
-import { count, gt } from "drizzle-orm";
+import { and, count, eq, gt } from "drizzle-orm";
 import { ArrowRight, KeyRound, Users } from "lucide-react";
 import { session as sessionTable, user } from "@repo/db";
 import { cloudflareContext } from "../lib/app-context";
@@ -31,7 +31,25 @@ export const meta: Route.MetaFunction = () => [
  *
  * Both queries below are created before either is awaited, so D1 runs them
  * concurrently instead of one after the other.
+ *
+ * COST PATTERN — D1 bills scanned rows and an open tab polls this loader every
+ * minute. Your sessions are an indexed lookup; the user total scans the whole
+ * table, so each Worker isolate reuses it for USER_COUNT_TTL_MS.
  */
+const USER_COUNT_TTL_MS = 60_000;
+/** Same number for everybody, so sharing it across requests leaks nothing.
+ * Holds the resolved value: Workers cannot share a pending query. */
+let userCount: { value: number; at: number } | null = null;
+
+async function countUsers(db: ReturnType<typeof drizzle>): Promise<number> {
+  if (userCount && Date.now() - userCount.at < USER_COUNT_TTL_MS) {
+    return userCount.value;
+  }
+  const [row] = await db.select({ value: count() }).from(user);
+  userCount = { value: row?.value ?? 0, at: Date.now() };
+  return userCount.value;
+}
+
 export async function loader({ context }: Route.LoaderArgs) {
   const session = context.get(sessionContext)!;
   const { env } = context.get(cloudflareContext)!;
@@ -39,10 +57,18 @@ export async function loader({ context }: Route.LoaderArgs) {
 
   // NOT awaited on purpose — replace with your real (possibly slow) queries.
   const stats = Promise.all([
-    db.select({ value: count() }).from(user),
-    db.select({ value: count() }).from(sessionTable).where(gt(sessionTable.expiresAt, new Date())),
+    countUsers(db),
+    db
+      .select({ value: count() })
+      .from(sessionTable)
+      .where(
+        and(
+          eq(sessionTable.userId, session.user.id),
+          gt(sessionTable.expiresAt, new Date()),
+        ),
+      ),
   ]).then(([users, sessions]) => ({
-    users: users[0]?.value ?? 0,
+    users,
     sessions: sessions[0]?.value ?? 0,
   }));
 
@@ -114,7 +140,7 @@ export default function Dashboard() {
       <div className="grid gap-4 sm:grid-cols-2">
         <StatCard label="Registered users" icon={Users} promise={stats} pick="users" />
         <StatCard
-          label="Active sessions"
+          label="Your active sessions"
           icon={KeyRound}
           promise={stats}
           pick="sessions"
@@ -126,7 +152,7 @@ export default function Dashboard() {
           <CardTitle>Next step</CardTitle>
           <CardDescription>
             Add your first feature — the recipe in AGENTS.md walks an agent
-            through a full CRUD route in six steps.
+            through a full CRUD route step by step.
           </CardDescription>
         </CardHeader>
         <CardContent>

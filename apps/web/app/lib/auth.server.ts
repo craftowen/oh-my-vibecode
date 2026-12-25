@@ -43,7 +43,7 @@ function createAuth(env: Env) {
     secret: env.BETTER_AUTH_SECRET,
     // The schema passed here includes the rateLimit table, which
     // `rateLimit.customStorage` below shares with `rate-limit.server.ts`.
-    database: drizzleAdapter(drizzle(env.DB), { provider: "sqlite", schema }),
+    database: drizzleAdapter(drizzle(env.DB, { schema }), { provider: "sqlite", schema }),
 
     // Workers never sets NODE_ENV=production, so override the default
     // /api/auth/error debug page with the app's own login screen.
@@ -109,6 +109,9 @@ function createAuth(env: Env) {
     },
 
     advanced: {
+      // Session + user in one D1 round trip on every signed-in request. Needs
+      // the relations in packages/db/src/schema.ts.
+      database: { joins: true },
       // Emails go out after the response. Awaiting the send made a reset
       // request for a real account a delivery round-trip slower than one for
       // an unknown address — a timing oracle for the account list.
