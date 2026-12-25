@@ -137,7 +137,7 @@ export default function Signup({ loaderData, actionData }: Route.ComponentProps)
               ? `/login?redirectTo=${encodeURIComponent(redirectTo)}`
               : "/login"}
             prefetch="intent"
-            className="text-primary underline-offset-4 hover:underline"
+            className="text-primary underline underline-offset-4"
           >
             Log in
           </Link>

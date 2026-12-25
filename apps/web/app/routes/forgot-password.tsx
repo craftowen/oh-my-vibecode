@@ -83,7 +83,7 @@ export default function ForgotPassword({ actionData }: Route.ComponentProps) {
           <Link
             to="/login"
             prefetch="intent"
-            className="text-primary underline-offset-4 hover:underline"
+            className="text-primary underline underline-offset-4"
           >
             Back to log in
           </Link>

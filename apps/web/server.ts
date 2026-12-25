@@ -49,7 +49,7 @@ function withSecurityHeaders(
   headers.set("X-Frame-Options", "DENY");
   headers.set(
     "Permissions-Policy",
-    "camera=(), microphone=(), geolocation=(), interest-cohort=()",
+    "camera=(), microphone=(), geolocation=()",
   );
 
   if (new URL(request.url).protocol === "https:") {

@@ -117,18 +117,18 @@ describe("settings actions", () => {
     );
     const second = cookieHeader(secondRes);
 
-    const tokenRow = await env.DB.prepare(
-      "SELECT token FROM session JOIN user ON user.id = session.userId WHERE user.email = ? ORDER BY session.rowid ASC LIMIT 1",
+    const row = await env.DB.prepare(
+      "SELECT session.id FROM session JOIN user ON user.id = session.userId WHERE user.email = ? ORDER BY session.rowid ASC LIMIT 1",
     )
       .bind(email)
-      .first<{ token: string }>();
-    expect(tokenRow?.token).toBeTruthy();
+      .first<{ id: string }>();
+    expect(row?.id).toBeTruthy();
 
     // Revoke the first device from the second device's session.
     const revoke = await SELF.fetch(
       formPost(
         "/settings",
-        { intent: "revoke-session", token: tokenRow!.token },
+        { intent: "revoke-session", sessionId: row!.id },
         second,
       ),
     );
@@ -156,18 +156,18 @@ describe("settings actions", () => {
     const cookie = await signUp(email);
 
     const emptyRevoke = await SELF.fetch(
-      formPost("/settings", { intent: "revoke-session", token: "" }, cookie),
+      formPost("/settings", { intent: "revoke-session", sessionId: "" }, cookie),
     );
     expect(emptyRevoke.status).toBe(400);
-    expect(await emptyRevoke.text()).toContain("Session token is required");
+    expect(await emptyRevoke.text()).toContain("Session id is required");
 
     const row = await env.DB.prepare(
-      'SELECT s.token AS token FROM session s JOIN "user" u ON u.id = s."userId" WHERE u.email = ? LIMIT 1',
+      'SELECT s.id AS id FROM session s JOIN "user" u ON u.id = s."userId" WHERE u.email = ? LIMIT 1',
     )
       .bind(email)
-      .first<{ token: string }>();
+      .first<{ id: string }>();
     const selfRevoke = await SELF.fetch(
-      formPost("/settings", { intent: "revoke-session", token: row!.token }, cookie),
+      formPost("/settings", { intent: "revoke-session", sessionId: row!.id }, cookie),
     );
     expect(selfRevoke.status).toBe(400);
     expect(await selfRevoke.text()).toContain("Log out in the header");

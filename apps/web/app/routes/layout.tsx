@@ -33,7 +33,7 @@ export default function AppLayout() {
   const navigation = useNavigation();
   const loggingOut = isSubmittingTo(navigation, "/logout");
 
-  const drawerRef = useRef<HTMLElement>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
   const openButtonRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -107,11 +107,13 @@ export default function AppLayout() {
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[16rem_1fr]">
       {/* Sidebar — a modal drawer on mobile, a static column from lg up. */}
-      <aside
+      <div
         id="app-nav"
         ref={drawerRef}
-        aria-label="Sidebar"
-        {...(mobileNavOpen ? { role: "dialog", "aria-modal": true } : {})}
+        // A <div>, not an <aside>: that element may not take the dialog role.
+        {...(mobileNavOpen
+          ? { role: "dialog", "aria-modal": true, "aria-label": "Navigation" }
+          : { role: "complementary", "aria-label": "Sidebar" })}
         className={cn(
           "fixed inset-y-0 left-0 z-50 w-64 border-r bg-card transition-transform duration-200",
           "lg:visible lg:static lg:z-auto lg:translate-x-0",
@@ -160,7 +162,7 @@ export default function AppLayout() {
             </NavLink>
           ))}
         </nav>
-      </aside>
+      </div>
 
       {/* Scrim covers the header; inert below also blocks keyboard/AT access. */}
       {mobileNavOpen && (

@@ -9,6 +9,7 @@ import { authErrorMessage, authErrorStatus } from "../lib/auth-actions.server";
 import { cloudflareContext } from "../lib/app-context";
 import { sessionContext } from "../lib/middleware";
 import { cachedClientLoader } from "../lib/client-cache";
+import { deviceLabel } from "../lib/device-label";
 import { limitAuthAttempt } from "../lib/rate-limit.server";
 import { MAX_NAME_LENGTH, field, type FormErrors } from "../lib/validation";
 import { EmptyState } from "../components/empty-state";
@@ -32,21 +33,32 @@ export const meta: Route.MetaFunction = () => [
   { title: "Settings · oh-my-vibecode" },
 ];
 
+/** A device list, not a history: the newest ones are enough to spot a stranger. */
+const MAX_SESSIONS = 50;
+
 export async function loader({ context }: Route.LoaderArgs) {
   // The profile comes from the session authMiddleware already resolved — no
   // second session lookup. Start the device query without blocking the profile.
   const session = context.get(sessionContext)!;
   const { env } = context.get(cloudflareContext)!;
   const sessions = drizzle(env.DB)
-    .select()
+    // Never the token: it is a live credential, and anything a loader returns is
+    // readable by scripts on the page — unlike the httpOnly session cookie.
+    .select({
+      id: sessionTable.id,
+      createdAt: sessionTable.createdAt,
+      ipAddress: sessionTable.ipAddress,
+      userAgent: sessionTable.userAgent,
+    })
     .from(sessionTable)
     .where(and(eq(sessionTable.userId, session.user.id), gt(sessionTable.expiresAt, new Date())))
     .orderBy(desc(sessionTable.createdAt))
+    .limit(MAX_SESSIONS)
     .then((rows) => rows);
 
   return {
     user: session.user,
-    currentSessionToken: session.session.token,
+    currentSessionId: session.session.id,
     sessions,
   };
 }
@@ -71,7 +83,8 @@ const fail = (errors: FormErrors, status = 400, values?: { name?: string }) =>
  * one form. Each <Form> carries a hidden `intent` field.
  */
 export async function action({ request, context }: Route.ActionArgs) {
-  const auth = buildAuth(context.get(cloudflareContext)!.env);
+  const { env } = context.get(cloudflareContext)!;
+  const auth = buildAuth(env);
   const form = await request.formData();
   const intent = field(form, "intent");
   const session = context.get(sessionContext)!;
@@ -105,17 +118,25 @@ export async function action({ request, context }: Route.ActionArgs) {
       }
 
       case "revoke-session": {
-        const token = field(form, "token");
-        if (!token) return fail({ form: "Session token is required." });
-        if (token === session.session.token) {
+        const id = field(form, "sessionId");
+        if (!id) return fail({ form: "Session id is required." });
+        if (id === session.session.id) {
           return fail({
             form: "Use Log out in the header to end your current session.",
           });
         }
-        await auth.api.revokeSession({
-          body: { token },
-          headers: request.headers,
-        });
+        // Scoped to this user, so somebody else's session id finds nothing. A
+        // miss means the device is already signed out, which is what was asked.
+        const [target] = await drizzle(env.DB)
+          .select({ token: sessionTable.token })
+          .from(sessionTable)
+          .where(and(eq(sessionTable.id, id), eq(sessionTable.userId, session.user.id)));
+        if (target) {
+          await auth.api.revokeSession({
+            body: { token: target.token },
+            headers: request.headers,
+          });
+        }
         return ok("That device was signed out.");
       }
 
@@ -124,7 +145,7 @@ export async function action({ request, context }: Route.ActionArgs) {
           return ok("Your email is already verified.");
         }
         const limit = await limitAuthAttempt(
-          context.get(cloudflareContext)!.env,
+          env,
           request,
           "resend-verification",
           { window: 300, max: 5 },
@@ -150,7 +171,7 @@ export async function action({ request, context }: Route.ActionArgs) {
 }
 
 export default function Settings({ loaderData, actionData }: Route.ComponentProps) {
-  const { user, sessions, currentSessionToken } = loaderData;
+  const { user, sessions, currentSessionId } = loaderData;
   const navigation = useNavigation();
   const errors = actionData?.errors ?? {};
 
@@ -235,22 +256,22 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
       </Card>
 
       <Suspense fallback={<Skeleton className="h-48 w-full" />}>
-        <SessionsCard sessions={sessions} currentSessionToken={currentSessionToken} />
+        <SessionsCard sessions={sessions} currentSessionId={currentSessionId} />
       </Suspense>
     </div>
   );
 }
 
-function SessionsCard({ sessions: pending, currentSessionToken }: {
-  sessions: Promise<(typeof sessionTable.$inferSelect)[]>;
-  currentSessionToken: string;
+function SessionsCard({ sessions: pending, currentSessionId }: {
+  sessions: Route.ComponentProps["loaderData"]["sessions"];
+  currentSessionId: string;
 }) {
   const sessions = use(pending);
   // Optimistic: a row disappears the moment its revoke is submitted. It stays
   // mounted (hidden) so its fetcher can still toast or show an error.
   const revoking = useFetchers()
     .filter((f) => f.formData?.get("intent") === "revoke-session")
-    .map((f) => f.formData?.get("token"));
+    .map((f) => f.formData?.get("sessionId"));
   return (
     <Card>
       <CardHeader>
@@ -269,11 +290,11 @@ function SessionsCard({ sessions: pending, currentSessionToken }: {
         ) : (
           <ul className="divide-y rounded-lg border">
             {sessions.map((item) => {
-              const isCurrent = item.token === currentSessionToken;
+              const isCurrent = item.id === currentSessionId;
               return (
                 <li
                   key={item.id}
-                  hidden={revoking.includes(item.token)}
+                  hidden={revoking.includes(item.id)}
                   className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start"
                 >
                   <Monitor
@@ -286,7 +307,7 @@ function SessionsCard({ sessions: pending, currentSessionToken }: {
                         className="min-w-0 flex-1 truncate text-sm font-medium"
                         title={item.userAgent || undefined}
                       >
-                        {item.userAgent || "Unknown device"}
+                        {deviceLabel(item.userAgent)}
                       </p>
                       {isCurrent && <Badge variant="secondary">This device</Badge>}
                     </div>
@@ -297,7 +318,7 @@ function SessionsCard({ sessions: pending, currentSessionToken }: {
                   </div>
                   {!isCurrent && (
                     <div className="flex shrink-0 justify-end">
-                      <RevokeSessionButton token={item.token} />
+                      <RevokeSessionButton sessionId={item.id} />
                     </div>
                   )}
                 </li>
@@ -312,7 +333,7 @@ function SessionsCard({ sessions: pending, currentSessionToken }: {
 
 /** Revoking is a fetcher submit so the page (and the rest of the list) never
  * re-navigates — only this row's button shows progress. */
-function RevokeSessionButton({ token }: { token: string }) {
+function RevokeSessionButton({ sessionId }: { sessionId: string }) {
   const fetcher = useFetcher<typeof action>();
   const busy = fetcher.state !== "idle";
   useToastOnChange(fetcher.data?.message, "success", fetcher.data);
@@ -321,7 +342,7 @@ function RevokeSessionButton({ token }: { token: string }) {
     <fetcher.Form method="post" className="space-y-2">
       {fetcher.data?.errors.form && <Alert variant="destructive">{fetcher.data.errors.form}</Alert>}
       <input type="hidden" name="intent" value="revoke-session" />
-      <input type="hidden" name="token" value={token} />
+      <input type="hidden" name="sessionId" value={sessionId} />
       <Button type="submit" variant="ghost" size="sm" disabled={busy}>
         {busy ? "Signing out…" : "Sign out"}
       </Button>
